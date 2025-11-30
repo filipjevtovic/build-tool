@@ -1,5 +1,6 @@
-#include "../include/definitions.hpp"
-#include "../include/err-handling.hpp"
+#define _XOPEN_SOUCE 700
+#include "include/definitions.hpp"
+#include "include/err-handling.hpp"
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
@@ -36,7 +37,8 @@ bool is_outdated(std::vector<record_t> &records, task_t task) {
   if (record == records.end()) {
     unsigned char H[SHA256_DIGEST_LENGTH];
     hash(name, H);
-    record_t new_record = {.file = task.comp_unit, .modtime = f_info.st_mtime};
+    record_t new_record = {
+        .file = task.comp_unit, .modtime = f_info.st_mtime, .hash = {0}};
     memcpy(new_record.hash, H, SHA256_DIGEST_LENGTH);
     records.push_back(new_record);
     return true;

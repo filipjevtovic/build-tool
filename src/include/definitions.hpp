@@ -11,7 +11,7 @@ typedef struct {
   std::string compiler;
   std::string flags;
   std::string out_flag;
-  std::vector<unsigned int> dependencies;
+  std::vector<std::string> dependencies;
   bool should_recompile;
 } task_t;
 
@@ -22,5 +22,3 @@ typedef struct {
 } record_t;
 
 bool is_outdated(std::vector<record_t> &record, task_t task);
-
-// TODO: compiler and output flag inference...
