@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <fstream>
 #include <openssl/sha.h>
+#include <ostream>
 #include <regex>
 #include <stdlib.h>
 #include <string.h>
@@ -37,61 +38,69 @@ int parse_rules(const char *path, std::vector<task_t> &tasks,
     directives.push_back(it->str());
   file_ctx = std::regex_replace(file_ctx, pattern, "");
 
-  printf("%s\n", file_ctx.c_str());
-
   toml::table tbl = toml::parse(file_ctx);
-  unsigned int id = 0;
-  std::unordered_set<std::string> targets;
-  std::unordered_set<std::string> deps;
 
+  // first: identify all unique compilation units
+  std::unordered_set<std::string> unique_units;
+  for (auto &&[key, value] : tbl) {
+    if (!value.is_table())
+      continue;
+
+    unique_units.insert(std::string{key.str()});
+
+    const toml::table &t = *value.as_table();
+    if (auto arr = t["dependencies"].as_array())
+      for (auto &&elem : *arr) {
+        if (auto s = elem.value<std::string>())
+          unique_units.insert(std::string{*s});
+      }
+  }
+
+  // second: assign unique ids
+  unsigned int id = 0;
+  for (auto &unit : unique_units)
+    mp[unit] = id++;
+  tasks.resize(unique_units.size());
+
+  // third: initialize tasks
   for (auto &&[key, value] : tbl) {
     if (!value.is_table())
       continue; //?
 
-    const toml::table &t = *value.as_table();
     task_t task;
     task.comp_unit = key.str();
-    if (mp.find(task.comp_unit) == mp.end())
-      mp[task.comp_unit] = id++;
-    if (deps.find(task.comp_unit) != deps.end())
-      deps.erase(task.comp_unit);
-    targets.insert(task.comp_unit);
+
+    task.pid = 0;
+
+    const toml::table &t = *value.as_table();
 
     if (auto v = t["compiler"].value<std::string>())
       task.compiler = *v;
     if (auto v = t["flags"].value<std::string>())
       task.flags = *v;
-    if (auto arr = t["dependencies"].as_array()) {
-      for (auto &&elem : *arr) {
-        if (auto s = elem.value<std::string>()) {
-          task.dependencies.push_back(*s);
-          if (mp.find(*s) == mp.end()) {
-            mp[*s] = id++;
-            deps.insert(*s);
-          }
-        }
-      }
-    }
     if (auto v = t["outflag"].value<std::string>())
       task.out_flag = *v;
+    if (auto arr = t["dependencies"].as_array())
+      for (auto &&elem : *arr)
+        if (auto s = elem.value<std::string>())
+          task.dependencies.push_back(*s);
+
     task.should_recompile = false;
-    task.pid = 0;
 
-    tasks.push_back(task);
+    tasks[mp[task.comp_unit]] = task;
+  }
+  for (auto &unit : unique_units) {
+    unsigned int i = mp[unit];
+    if (tasks[i].comp_unit.empty()) {
+      tasks[i].comp_unit = unit;
+      tasks[i].pid = 0;
+      tasks[i].compiler = "";
+      tasks[i].flags = "";
+      tasks[i].out_flag = "";
+      tasks[i].dependencies = std::vector<std::string>{};
+    }
   }
 
-  for (auto dep : deps) {
-    if (targets.count(dep))
-      continue;
-    task_t task = {.comp_unit = dep,
-                   .pid = 0,
-                   .compiler = "",
-                   .flags = "",
-                   .out_flag = "",
-                   .dependencies = std::vector<std::string>(),
-                   .should_recompile = false};
-    tasks.push_back(task);
-  }
   return 0;
 }
 
@@ -129,6 +138,8 @@ int parse_timestamps(const char *path, std::vector<record_t> &records) {
   record_t new_record;
   std::string timestr;
   while (f >> new_record.file >> timestr) {
+    if (f.fail())
+      return -1;
     new_record.modtime = (time_t)atoll(timestr.c_str());
     records.push_back(new_record);
   }
@@ -141,12 +152,10 @@ int parse_hashes(const char *path, std::vector<record_t> &records) {
   char *fpath = (char *)malloc(strlen(path) + 9);
   sprintf(fpath, "%s/.hashes", path);
   int fd = open(fpath, O_RDONLY);
-  if (fd < 0) {
+  if (fd < 0 || records.size() == 0) {
     free(fpath);
-    return fd;
+    return -1;
   }
-
-  assert(records.size() > 0);
 
   char buff[SHA256_DIGEST_LENGTH];
   ssize_t bytes_read = 0;
