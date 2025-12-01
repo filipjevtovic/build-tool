@@ -49,11 +49,14 @@ int parse_rules(const char *path, std::vector<task_t> &tasks,
     unique_units.insert(std::string{key.str()});
 
     const toml::table &t = *value.as_table();
-    if (auto arr = t["dependencies"].as_array())
-      for (auto &&elem : *arr) {
-        if (auto s = elem.value<std::string>())
-          unique_units.insert(std::string{*s});
-      }
+    if (t["dependencies"].is_array()) {
+      if (auto arr = t["dependencies"].as_array())
+        for (auto &&elem : *arr) {
+          if (auto s = elem.value<std::string>())
+            unique_units.insert(std::string{*s});
+        }
+    } else if (auto s = t["dependencies"].value<std::string>())
+      unique_units.insert(std::string{*s});
   }
 
   // second: assign unique ids
@@ -80,10 +83,13 @@ int parse_rules(const char *path, std::vector<task_t> &tasks,
       task.flags = *v;
     if (auto v = t["outflag"].value<std::string>())
       task.out_flag = *v;
-    if (auto arr = t["dependencies"].as_array())
-      for (auto &&elem : *arr)
-        if (auto s = elem.value<std::string>())
-          task.dependencies.push_back(*s);
+    if (t["dependencies"].is_array()) {
+      if (auto arr = t["dependencies"].as_array())
+        for (auto &&elem : *arr)
+          if (auto s = elem.value<std::string>())
+            task.dependencies.push_back(*s);
+    } else if (auto s = t["dependencies"].value<std::string>())
+      task.dependencies.push_back(*s);
 
     task.should_recompile = false;
 
