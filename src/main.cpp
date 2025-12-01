@@ -3,11 +3,14 @@
 #include "include/err-handling.hpp"
 #include "include/parser.hpp"
 #include <cstdio>
+#include <cstdlib>
 #include <fcntl.h>
+#include <filesystem>
 #include <iostream>
 #include <ostream>
 #include <queue>
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -36,6 +39,24 @@ int main() {
     }
 
   std::vector<record_t> records;
+  char *rpath = (char *)malloc(128);
+  const char *home = getenv("HOME");
+  if (!home || home[0] == '\0') {
+    home = getenv("XDG_STATE_HOME");
+    if (!home || home[0] == '\0')
+      home = "/var/lib";
+  }
+
+  snprintf(rpath, 128, "%s/.local/state/build-tool", home);
+  try {
+    std::filesystem::create_directories(rpath);
+  } catch (const std::filesystem::filesystem_error &e) {
+    _fatal_error_if(
+        true, "FATAL: Could not access necessary resources for recordkeeping.");
+  }
+
+  auto _ = parse_timestamps(rpath, records);
+  _ = parse_hashes(rpath, records);
 
   // pids...
 
@@ -59,4 +80,7 @@ int main() {
         q.push(adj);
     }
   }
+
+  _ = update_records(rpath, records);
+  free(rpath);
 }

@@ -68,7 +68,7 @@ int parse_rules(const char *path, std::vector<task_t> &tasks,
   // third: initialize tasks
   for (auto &&[key, value] : tbl) {
     if (!value.is_table())
-      continue; //?
+      continue;
 
     task_t task;
     task.comp_unit = key.str();
@@ -196,11 +196,16 @@ int update_records(const char *path, std::vector<record_t> &records) {
   for (record_t record : records) {
     f << record.file << " " << record.modtime << std::endl;
     bytes_wrote = write(fd, record.hash, SHA256_DIGEST_LENGTH);
-    if (bytes_wrote < SHA256_DIGEST_LENGTH)
+    if (bytes_wrote < SHA256_DIGEST_LENGTH) {
+      free(meta_path);
+      free(hash_path);
+      close(fd);
       return -1;
+    }
   }
 
   free(meta_path);
   free(hash_path);
+  close(fd);
   return 0;
 }
