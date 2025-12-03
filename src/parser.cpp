@@ -1,6 +1,7 @@
 #include "include/parser.hpp"
 #include "include/definitions.hpp"
 #include "include/toml.hpp"
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
@@ -81,7 +82,7 @@ int parse_rules(const char *path, std::vector<task_t> &tasks,
       task.compiler = *v;
     if (auto v = t["flags"].value<std::string>())
       task.flags = *v;
-    if (auto v = t["outflag"].value<std::string>())
+    if (auto v = t["out_flag"].value<std::string>())
       task.out_flag = *v;
     if (t["dependencies"].is_array()) {
       if (auto arr = t["dependencies"].as_array())
@@ -174,10 +175,31 @@ int parse_hashes(const char *path, std::vector<record_t> &records) {
   return 0;
 }
 
+int load_records(const char *path, std::vector<record_t> &records,
+                 std::vector<task_t> &tasks) {
+  int retval = parse_timestamps(path, records);
+  if (retval < 0)
+    return -1;
+  retval = parse_hashes(path, records);
+  if (retval < 0)
+    return -1;
+  std::unordered_set<std::string> curr_units;
+  for (const auto &task : tasks)
+    curr_units.insert(task.comp_unit);
+
+  auto it =
+      std::remove_if(records.begin(), records.end(), [&](const record_t &r) {
+        return curr_units.find(r.file) == curr_units.end();
+      });
+
+  records.erase(it, records.end());
+  return 0;
+}
+
 int update_records(const char *path, std::vector<record_t> &records) {
   char *meta_path = (char *)malloc(strlen(path) + 7);
   sprintf(meta_path, "%s/.meta", path);
-  std::ofstream f(std::string{meta_path});
+  std::ofstream f(std::string{meta_path}, std::ios::out | std::ios::trunc);
   if (!f.is_open()) {
     free(meta_path);
     return -1;
