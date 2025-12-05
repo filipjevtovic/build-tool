@@ -1,10 +1,10 @@
-#include <cerrno>
 #define _XOPEN_SOURCE 700
 #include "include/definitions.hpp"
 #include "include/err-handling.hpp"
 #include "include/parser.hpp"
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -24,8 +24,15 @@
 #define MAX_CMD_LEN (256)
 extern char **environ;
 
+inline void reap_finished_tasks(std::vector<task_t> &tasks,
+                                std::vector<std::vector<unsigned int>> &graph,
+                                std::vector<unsigned int> &indeg,
+                                std::vector<int> &curr_tasks,
+                                std::vector<std::array<int, 2>> &socv,
+                                long max_processes,
+                                std::queue<unsigned int> &q);
+
 int main() {
-  // currently assuming program is running in dir where rules.toml is.
   std::vector<task_t> tasks;
   std::vector<std::vector<unsigned int>> graph;
   std::vector<std::string> directives;
@@ -61,8 +68,10 @@ int main() {
   auto _ = load_records(rpath, records, tasks);
 
   const long max_processes = sysconf(_SC_NPROCESSORS_ONLN) - 1;
+
   std::vector<int> curr_tasks(max_processes, -1);
   std::vector<std::array<int, 2>> socv(max_processes);
+
   while (!q.empty() || std::any_of(curr_tasks.begin(), curr_tasks.end(),
                                    [](int x) { return x != -1; })) {
     for (long i = 0; i < max_processes; i++) {
@@ -151,38 +160,50 @@ int main() {
         free(tmp);
       }
     }
-    for (long i = 0; i < max_processes; i++) {
-      int status;
-      int index = curr_tasks[i];
-      if (index != -1) {
-        pid_t tmp = waitpid(tasks[index].pid, &status, WNOHANG);
-        _fatal_error_if(
-            tmp < 0,
-            "FATAL: An error occured while waiting for process to finish.");
-        if (tmp == tasks[index].pid && WIFEXITED(status)) {
-          if (WEXITSTATUS(status)) {
-            char errmsg[1024];
-            ssize_t bytes_read = read(socv[i][0], errmsg, sizeof(errmsg));
-            if (bytes_read > 0)
-              errmsg[bytes_read] = '\0';
-            _fatal_error_if(true, "%s\n", errmsg);
-          } else {
-            for (long adj : graph[index]) {
-              if (tasks[index].should_recompile)
-                tasks[adj].should_recompile = true;
-              indeg[adj]--;
-              if (indeg[adj] == 0)
-                q.push(adj);
-            }
-          }
-          curr_tasks[i] = -1;
-        }
-      }
-    }
+
+    reap_finished_tasks(tasks, graph, indeg, curr_tasks, socv, max_processes,
+                        q);
 
     usleep(5000);
   }
 
   _ = update_records(rpath, records);
   free(rpath);
+}
+
+inline void reap_finished_tasks(std::vector<task_t> &tasks,
+                                std::vector<std::vector<unsigned int>> &graph,
+                                std::vector<unsigned int> &indeg,
+                                std::vector<int> &curr_tasks,
+                                std::vector<std::array<int, 2>> &socv,
+                                long max_processes,
+                                std::queue<unsigned int> &q) {
+  for (long i = 0; i < max_processes; i++) {
+    int status;
+    int index = curr_tasks[i];
+    if (index != -1) {
+      pid_t tmp = waitpid(tasks[index].pid, &status, WNOHANG);
+      _fatal_error_if(
+          tmp < 0,
+          "FATAL: An error occured while waiting for process to finish.");
+      if (tmp == tasks[index].pid && WIFEXITED(status)) {
+        if (WEXITSTATUS(status)) {
+          char errmsg[1024];
+          ssize_t bytes_read = read(socv[i][0], errmsg, sizeof(errmsg));
+          if (bytes_read > 0)
+            errmsg[bytes_read] = '\0';
+          _fatal_error_if(true, "%s\n", errmsg);
+        } else {
+          for (long adj : graph[index]) {
+            if (tasks[index].should_recompile)
+              tasks[adj].should_recompile = true;
+            indeg[adj]--;
+            if (indeg[adj] == 0)
+              q.push(adj);
+          }
+        }
+        curr_tasks[i] = -1;
+      }
+    }
+  }
 }
