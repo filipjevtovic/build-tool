@@ -1,3 +1,4 @@
+#include <cerrno>
 #define _XOPEN_SOURCE 700
 #include "include/definitions.hpp"
 #include "include/err-handling.hpp"
@@ -82,6 +83,18 @@ int main() {
         }
         continue;
       }
+      struct stat f_info;
+      errno = 0;
+      if (!tasks[index].should_recompile &&
+          stat(tasks[index].comp_unit.c_str(), &f_info) == 0 &&
+          errno != ENOENT) {
+        for (auto adj : graph[index]) {
+          indeg[adj]--;
+          if (indeg[adj] == 0)
+            q.push(adj);
+        }
+        continue;
+      }
       _fatal_error_if(socketpair(AF_UNIX, SOCK_STREAM, 0, socv[i].data()) < 0,
                       "FATAL: Couldn't establish IPC.");
       pid_t pid;
@@ -138,7 +151,6 @@ int main() {
         free(tmp);
       }
     }
-    // WARN: replace with an inline function...
     for (long i = 0; i < max_processes; i++) {
       int status;
       int index = curr_tasks[i];
