@@ -4,7 +4,6 @@
 #include "include/parser.hpp"
 #include <algorithm>
 #include <array>
-#include <cerrno>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -92,11 +91,8 @@ int main() {
         }
         continue;
       }
-      struct stat f_info;
-      errno = 0;
       if (!tasks[index].should_recompile &&
-          stat(tasks[index].comp_unit.c_str(), &f_info) == 0 &&
-          errno != ENOENT) {
+          std::filesystem::exists(tasks[index].comp_unit)) {
         for (auto adj : graph[index]) {
           indeg[adj]--;
           if (indeg[adj] == 0)
