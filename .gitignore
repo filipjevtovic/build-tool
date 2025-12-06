@@ -6,4 +6,5 @@
 
 #tests
 test*
+TEST*
 *.toml
