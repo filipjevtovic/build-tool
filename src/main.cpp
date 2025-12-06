@@ -30,13 +30,24 @@ inline void reap_finished_tasks(std::vector<task_t> &tasks,
                                 std::vector<std::array<int, 2>> &socv,
                                 long max_processes,
                                 std::queue<unsigned int> &q);
+inline void help();
 
-int main() {
+int main(int argc, char *argv[]) {
   std::vector<task_t> tasks;
   std::vector<std::vector<unsigned int>> graph;
   std::vector<std::string> directives;
-  _fatal_error_if(create_tasks("./rules.toml", tasks, graph) < 0,
-                  "FATAL: could not parse rules.toml.");
+
+  if (argc == 1)
+    _fatal_error_if(create_tasks("./rules.toml", tasks, graph) < 0,
+                    "FATAL: Could not parse rules.toml.");
+  else if (argc == 2) {
+    if (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0)
+      help();
+    else {
+      _fatal_error_if(create_tasks(argv[1], tasks, graph),
+                      "FATAL: Could not parse %s.", argv[1]);
+    }
+  }
 
   std::vector<unsigned int> indeg(tasks.size(), 0);
   for (unsigned long i = 0; i < indeg.size(); i++)
@@ -202,4 +213,11 @@ inline void reap_finished_tasks(std::vector<task_t> &tasks,
       }
     }
   }
+}
+
+inline void help() {
+  fprintf(stdout, "buildt\nUsage: buildt [FILE]\nBuilds a project based on \
+rules given in (expanded) toml format.\n\nWhen no FILE is specified, reads rules.toml\
+ in the current working directory.\n");
+  exit(EXIT_SUCCESS);
 }
