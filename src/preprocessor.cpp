@@ -1,5 +1,6 @@
 #include "include/preprocessor.hpp"
 #include "include/err-handling.hpp"
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -9,6 +10,14 @@
 #include <string>
 #include <sys/stat.h>
 #include <unordered_map>
+#include <vector>
+
+std::string preprocess(const std::string &path) {
+  auto expanded = pp_resolve_includes(path);
+  pp_resolve_defines(expanded);
+  pp_resolve_requires(expanded);
+  return expanded;
+}
 
 std::string _load_file(const std::string &path) {
   std::ifstream ifs(path);
@@ -68,4 +77,59 @@ void pp_resolve_defines(std::string &str) {
   }
 
   str = tmp;
+}
+
+void pp_resolve_requires(std::string &str) {
+  const std::regex require_pattern(
+      R"(\brequire\(\s*([a-zA-Z0-9_+/.-]+)\s*\)\n)");
+  std::vector<std::string> modules;
+  std::string output = str;
+  std::smatch m;
+  while (std::regex_search(output, m, require_pattern)) {
+    modules.push_back(m[1].str());
+    output.erase(m.position(), m.length());
+  }
+
+  const std::string pkgconfig_base = "pkg-config --exists ";
+
+  for (auto module : modules) {
+    bool exists = false;
+    for (auto &dir : INCLUDE_DIRS) {
+      auto p = std::filesystem::path(dir) / module;
+      if (std::filesystem::exists(p))
+        exists = true;
+    }
+    if (!exists) {
+      std::string command = pkgconfig_base + module;
+      if (system(command.c_str()) == 0)
+        exists = true;
+    }
+    if (!exists) {
+      for (auto &dir : LIB_DIRS) {
+        if (module.substr(0, 3) == "lib") {
+          if (module.find(".") != std::string::npos) {
+            auto tmp = std::filesystem::path(dir) / module;
+            if (std::filesystem::exists(tmp))
+              exists = true;
+          } else {
+            auto so = std::filesystem::path(dir) / (module + ".so");
+            auto a = std::filesystem::path(dir) / (module + ".a");
+            if (std::filesystem::exists(so) || std::filesystem::exists(a))
+              exists = true;
+          }
+        } else {
+          auto so = std::filesystem::path(dir) / ("lib" + module + ".so");
+          auto a = std::filesystem::path(dir) / ("lib" + module + ".a");
+          if (std::filesystem::exists(so) || std::filesystem::exists(a))
+            exists = true;
+        }
+      }
+    }
+
+    _fatal_error_if(
+        !exists, "btool require: Could not find module/package/library %s.\n",
+        module.c_str());
+  }
+
+  str = output;
 }

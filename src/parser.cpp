@@ -1,5 +1,6 @@
 #include "include/parser.hpp"
 #include "include/definitions.hpp"
+#include "include/preprocessor.hpp"
 #include "include/toml.hpp"
 #include <algorithm>
 #include <cassert>
@@ -9,7 +10,6 @@
 #include <fstream>
 #include <openssl/sha.h>
 #include <ostream>
-#include <regex>
 #include <stdlib.h>
 #include <string.h>
 #include <string>
@@ -21,23 +21,10 @@
 // Parses the rules.toml file by stripping the directives and passing the rest
 // to toml++.
 int parse_rules(const char *path, std::vector<task_t> &tasks,
-                std::vector<std::string> &directives,
                 std::unordered_map<std::string, unsigned int> &mp) {
-  std::ifstream f(std::string{path});
-  if (!f.is_open())
-    return -1;
-  std::string file_ctx;
-  f.seekg(0, std::ios::end);
-  file_ctx.reserve(f.tellg());
-  f.seekg(0, std::ios::beg);
-  file_ctx.assign(std::istreambuf_iterator<char>(f),
-                  std::istreambuf_iterator<char>());
 
-  std::regex pattern(R"(\w+\(\w*(=\w+)?\))");
-  for (std::sregex_iterator it(file_ctx.begin(), file_ctx.end(), pattern), end;
-       it != end; ++it)
-    directives.push_back(it->str());
-  file_ctx = std::regex_replace(file_ctx, pattern, "");
+  std::string path_as_string{path};
+  std::string file_ctx = preprocess(path_as_string);
 
   toml::table tbl = toml::parse(file_ctx);
 
@@ -123,10 +110,9 @@ int build_graph(std::vector<task_t> &tasks,
 }
 
 int create_tasks(const char *path, std::vector<task_t> &tasks,
-                 std::vector<std::vector<unsigned int>> &graph,
-                 std::vector<std::string> &directives) {
+                 std::vector<std::vector<unsigned int>> &graph) {
   std::unordered_map<std::string, unsigned int> mp;
-  int retval = parse_rules(path, tasks, directives, mp);
+  int retval = parse_rules(path, tasks, mp);
   if (retval < 0)
     return retval;
   retval = build_graph(tasks, graph, mp);

@@ -35,7 +35,7 @@ int main() {
   std::vector<task_t> tasks;
   std::vector<std::vector<unsigned int>> graph;
   std::vector<std::string> directives;
-  _fatal_error_if(create_tasks("./rules.toml", tasks, graph, directives) < 0,
+  _fatal_error_if(create_tasks("./rules.toml", tasks, graph) < 0,
                   "FATAL: could not parse rules.toml.");
 
   std::vector<unsigned int> indeg(tasks.size(), 0);
