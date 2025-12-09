@@ -32,22 +32,26 @@ inline void reap_finished_tasks(std::vector<task_t> &tasks,
                                 std::queue<unsigned int> &q);
 inline void help();
 
+bool inference_enabled = false;
+
 int main(int argc, char *argv[]) {
   std::vector<task_t> tasks;
   std::vector<std::vector<unsigned int>> graph;
   std::vector<std::string> directives;
 
-  if (argc == 1)
-    _fatal_error_if(create_tasks("./rules.toml", tasks, graph) < 0,
-                    "FATAL: Could not parse rules.toml.");
-  else if (argc == 2) {
-    if (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0)
+  for (int i = 1; i < argc; i++) {
+    if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0)
       help();
-    else {
-      _fatal_error_if(create_tasks(argv[1], tasks, graph),
-                      "FATAL: Could not parse %s.", argv[1]);
+    else if (strcmp(argv[i], "--infer") == 0 || strcmp(argv[i], "-i") == 0) {
+      inference_enabled = true;
+    } else {
+      _fatal_error_if(create_tasks(argv[i], tasks, graph),
+                      "FATAL: Could not parse %s.", argv[i]);
     }
   }
+  if (tasks.size() == 0)
+    _fatal_error_if(create_tasks("./rules.toml", tasks, graph) < 0,
+                    "FATAL: Could not parse rules.toml.");
 
   std::vector<unsigned int> indeg(tasks.size(), 0);
   for (unsigned long i = 0; i < indeg.size(); i++)

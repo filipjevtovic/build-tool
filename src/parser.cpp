@@ -1,5 +1,6 @@
 #include "include/parser.hpp"
 #include "include/definitions.hpp"
+#include "include/inference_table.hpp"
 #include "include/preprocessor.hpp"
 #include "include/toml.hpp"
 #include <algorithm>
@@ -92,6 +93,22 @@ int parse_rules(const char *path, std::vector<task_t> &tasks,
       tasks[i].flags = "";
       tasks[i].out_flag = "";
       tasks[i].dependencies = std::vector<std::string>{};
+    }
+  }
+
+  if (inference_enabled) {
+    for (auto &task : tasks) {
+      if (task.dependencies.size() == 0)
+        continue;
+      auto pos = task.dependencies[0].rfind('.');
+      if (pos == std::string::npos)
+        continue;
+      std::string ext = task.dependencies[0].substr(pos + 1);
+      auto autofill = inference_table.find(ext);
+      if (task.compiler.size() == 0 && autofill != inference_table.end())
+        task.compiler = autofill->second.compiler;
+      if (task.out_flag.size() == 0 && autofill != inference_table.end())
+        task.out_flag = autofill->second.out_flag;
     }
   }
 

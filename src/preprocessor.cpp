@@ -101,7 +101,7 @@ void pp_resolve_requires(std::string &str) {
     if (system(command.c_str()) == 0)
       exists = true;
     if (!exists) {
-      // specify in form its used in code (for example: require(stdio.h))
+      // specify in form it's used in code (for example: require(stdio.h))
       for (auto &dir : INCLUDE_DIRS) {
         auto p = std::filesystem::path(dir) / module;
         if (std::filesystem::exists(p))
